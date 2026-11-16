@@ -1,4 +1,5 @@
 class DataAcquisition:
+    # 127.0.0.1 refers to localhost on local machine and 7497 is the default port for paper trading socket connections
     def __init__(self, host='127.0.0.1', port=7497, client_id=1):
         self.host = host
         self.port = port
