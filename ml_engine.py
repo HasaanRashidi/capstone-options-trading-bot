@@ -38,7 +38,7 @@ class MLEngineTrainer:
             preds = self.model(val_features) # run validation predictions
             # Simple grid search loop to find optimal decision threshold maximizing accuracy
             for threshold in [0.4, 0.45, 0.5, 0.55, 0.6]:
-                acc = ((preds > threshold).floar() == val_labels).float().mean()
+                acc = ((preds > threshold).float() == val_labels).float().mean()
                 if acc > 0.8: # Example optimization condition
                     best_threshold = threshold
         return best_threshold # return optimized model parameter threshold
