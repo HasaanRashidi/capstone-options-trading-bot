@@ -1,0 +1,18 @@
+# Core
+numpy>=1.24
+PyYAML>=6.0
+python-dotenv>=1.0
+
+# Persistent paper account + trading history (SQLite by default; PostgreSQL/MySQL via DATABASE_URL)
+SQLAlchemy>=2.0,<2.1
+
+# Quantitative models and machine learning (spx_bot/quant)
+scipy>=1.11
+scikit-learn>=1.3
+pandas>=2.0
+
+# Temporary real (delayed) market data until IBKR access: Yahoo Finance
+yfinance>=0.2.40
+
+# Later, for IBKR (data_source: ibkr / broker: ibkr_paper)
+# ib_async>=1.0

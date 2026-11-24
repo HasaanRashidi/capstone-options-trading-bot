@@ -1,0 +1,13 @@
+{
+  "version": "example-001",
+  "model": "example (hand-written) - the AI Optimization Module writes this file",
+  "generated_at": "2026-11-20T08:00:00",
+  "params": {
+    "take_profit_pct": 0.20,
+    "stop_loss_pct": 0.40,
+    "entry_time": "10:30",
+    "strike_offset_points": 20,
+    "front_dte": 0,
+    "back_dte": 1
+  }
+}

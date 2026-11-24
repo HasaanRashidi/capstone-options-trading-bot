@@ -1,0 +1,143 @@
+# =====================================================================
+# SPX Calendar Spread Bot -- Trading & Execution Module configuration
+# NOTE: always quote times ("10:00"); unquoted 10:00 is read by YAML as 600.
+# Secrets (account id, ports) live in .env, never here.
+# =====================================================================
+
+run:
+  data_source: simulated        # simulated | historical_csv | yahoo_delayed | cboe_delayed | ibkr
+  broker: paper_sim             # paper_sim (local fill simulator) | ibkr_paper (IBKR paper account)
+  scenario: normal              # simulator preset: normal | calm | trend_up | trend_down | volatile | faults
+  seed: 42
+  start_date: "2026-11-16"
+  num_days: 1
+  loop_interval_s: 10           # main loop period (seconds of market time)
+  snapshot_width_points: 60     # request strikes within +/- this many points of the target strikes
+  monitor_log_every_s: 900      # print an open-position update every 15 minutes
+  output_dir: output
+  csv_path: null                # used when data_source = historical_csv
+  ai_params_file: null          # start-of-day params from the offline-trained model (JSON), optional
+  decision_engine: quant        # trade decisions: quant (learning engine) | rules (model-outlook rules) | "pkg.module:Class"
+  ai_engine: mock               # intraday AI engine: mock (rule-based placeholder) | file (team model JSON) | none
+  account_capital: 25000        # paper account size for Sharpe ratio / drawdown %
+
+# ---------------------------------------------------------------------
+# Persistent paper-trading account + trading history (database).
+# The balance carries over between sessions, restarts and days; it is NEVER reset automatically
+# (only by an explicit, confirmed reset, which archives the old account and keeps its history).
+account:
+  enabled: true
+  database_url: null            # null -> env DATABASE_URL, else backend/data/paper_trading.db (SQLite)
+  initial_balance: 10000        # starting cash, used only when an account is first created
+  live_account: paper-live      # sessions on real delayed (Yahoo/Cboe) or IBKR data
+  sim_account: paper-sim        # simulator and recorded-CSV sessions (kept separate from real-data results)
+  equity_snapshot_s: 60         # account value saved about once a minute
+  save_market_data: true        # option-chain snapshots used for entry/exit decisions...
+  market_data_every_s: 300      # ...plus one every 5 minutes
+
+# ---------------------------------------------------------------------
+# Learning cycle (spx_bot/quant/learning.py): evidence-based strategy updates.
+learning:
+  enabled: true
+  auto_run_after_session: true  # analyse + try to improve after every session (changes apply from the NEXT session)
+  min_days: 12                  # no update before 12 trading days of recorded opportunities ...
+  min_opportunities: 150        # ... and 150 recorded opportunities
+  min_test_trades: 8            # the candidate must trade at least this often on the unseen test days
+  max_p_value: 0.10             # one-sided bootstrap p-value vs the current policy (test days)
+  opportunity_every_min: 10     # record each side's best calendar every 10 minutes ...
+  path_every_s: 120             # ... and follow its price every 2 minutes until the forced exit
+
+# ---------------------------------------------------------------------
+# Strategy parameters -- these are what the AI Optimization Module tunes.
+# The first six are the supervisor's lecture parameters.
+# ---------------------------------------------------------------------
+strategy:
+  decision_mode: ai             # ai: the decision engine picks call / put / no trade, size and exits
+                                # rules: fixed rules (sides from `mode`, fixed take-profit / stop-loss)
+  ai_risk_per_trade_pct: 0.05   # ai: planned stop-loss risk per trade <= 5 % of account equity
+  ai_max_trades_per_day: 3      # ai: one position at a time, at most 3 trades a day
+  ai_reentry_cooldown_min: 15   # ai: wait 15 min after a close before the next entry
+  mode: both                    # call (above SPX) | put (below SPX) | both
+  take_profit_pct: 0.25         # 1. TP: +25 % on the debit paid
+  take_profit_usd: 500          #    ...or once unrealized P&L >= $500 per trade, whichever comes first (0 = off)
+  stop_loss_pct: 0.30           # 2. SL: -30 % on the debit paid
+  entry_time: "09:30"           # 3. earliest entry (ET), market open
+  strike_offset_points: 25      # 4. call strike >= SPX+25, put strike <= SPX-25
+  front_dte: 0                  # 5. DTE of the short leg (0DTE)
+  back_dte: 1                   # 6. DTE of the long leg  (1DTE)
+
+  entry_window_minutes: 390     # all day; for 0DTE short legs entries stop 5 min before exit_time (15:25)
+  exit_time: "15:30"            # forced exit on the short leg's expiry day
+  min_debit: 0.50
+  max_debit: 70.0               # DEMO (user request 2026-11-20): was 40.0 - revert after demo
+  max_leg_width_pct: 0.25
+  min_iv_ratio: null            # optional filter, e.g. 1.0 = only enter when front IV >= back IV
+  max_strike_distance_pct: null # optional extra exit, e.g. 0.008 = exit if SPX moves 0.8 % from strike
+  use_model: true              # math filter: Monte Carlo probability of profit + expected value before entering
+  min_pop: 0.50                # enter only if modelled probability of profit >= 50 %
+  min_ev_usd: 0                # ... and modelled expected profit >= $0 per trade after costs
+  strike_search_points: 15     # model also tries strikes +/-15 pts around the offset and keeps the best
+  optimize_exits: false        # off: in 40-day tests model-picked TP/SL did worse (it underestimates stop-loss hits)
+  model_vol_ratio: 1.00        # assumption: SPX realizes 100 % of implied volatility (0.85 tested worse)
+  quantity: 1
+  max_entries_per_day_per_side: 1
+  entry_limit_offset: 0.05
+  exit_limit_offset: 0.05
+  max_entry_attempts: 3
+  max_exit_attempts: 3
+
+# ---------------------------------------------------------------------
+# Safety limits -- NOT tunable by the AI module.
+# ---------------------------------------------------------------------
+risk:
+  max_open_positions: 2
+  max_contracts_per_order: 5
+  max_debit_usd_per_trade: 7000   # DEMO (user request 2026-11-20): was 4000 - revert after demo
+  max_daily_loss_usd: 2000
+  max_stale_data_s: 5
+  order_timeout_s: 3            # ER-04
+  reconcile_interval_s: 30      # ER-02
+  error_rate_threshold: 0.05    # ER-03 (5 %)
+  error_window_s: 60            # ER-03 (1 minute)
+  error_min_samples: 10
+  max_consecutive_errors: 3
+  heartbeat_max_latency_ms: 2000  # ER-03
+  max_requests_per_second: 40   # CR-08
+  max_disconnect_s: 120
+  max_reconnect_backoff_s: 60
+  entry_cooldown_s: 60
+  flatten_on_halt: true
+  fee_per_contract: 1.10
+  max_loss_pct_per_trade: 0.50   # HARD stop-loss: close if a calendar loses 50 % of its debit (no AI can disable it)
+  max_account_exposure_pct: 0.60 # total debit in open calendars <= 60 % of account equity
+
+# ---------------------------------------------------------------------
+# Bounds applied to any parameters the AI module recommends
+# ("programmatic clipping of AI output", PR2 AI Safety Guardrails).
+# ---------------------------------------------------------------------
+param_bounds:
+  take_profit_pct: [0.05, 1.00]
+  take_profit_usd: [0, 5000]
+  ai_risk_per_trade_pct: [0.01, 0.10]
+  ai_max_trades_per_day: [1, 5]
+  stop_loss_pct: [0.10, 0.60]
+  entry_time: ["09:30", "15:20"]
+  strike_offset_points: [0, 75]
+  front_dte: [0, 2]
+  back_dte: [1, 5]
+  exit_time: ["13:00", "15:45"]
+  quantity: [1, 2]
+  min_iv_ratio: [0.70, 1.50]
+  entry_window_minutes: [5, 390]
+  max_entries_per_day_per_side: [1, 3]
+  min_pop: [0.30, 0.90]
+  min_ev_usd: [-200, 500]
+  model_vol_ratio: [0.5, 1.2]
+
+# ---------------------------------------------------------------------
+# Simulator settings (data_source = simulated). Scenario presets override these.
+# ---------------------------------------------------------------------
+sim:
+  start_price: 7700.0
+  realized_vol: 0.13
+  base_iv_range: [0.11, 0.18]
