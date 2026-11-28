@@ -216,3 +216,14 @@ saved at the close. See [docs/DATABASE.md](docs/DATABASE.md).
 | **IBKR** | Planned. To switch: `pip install ib_async`; log in to TWS paper; set `.env` (`TRADING_MODE=paper`, `IBKR_PORT=7497`, `IBKR_ACCOUNT_ID=DU…`); set `run.data_source: ibkr` and `run.broker: ibkr_paper` in `config/default_config.yaml`. No other code changes. |
 
 See [docs/DATA_SOURCES.md](docs/DATA_SOURCES.md) for details and alternatives.
+
+## 8. Future work
+
+This is the mid-project version, not the final product. It works end to end on simulated and delayed data. Next steps:
+
+| Step | What it means |
+|---|---|
+| **Live data** | Connect Interactive Brokers (IBKR) or another real-time feed in place of the simulator and the 15-minute delayed prices. The data source is already a plug-in (see section 7). |
+| **Live trading** | Run on an IBKR paper account first. Small live orders come only after a long paper track record, with the same safety limits (50% hard stop, 15:30 exit, size limits, kill switch). |
+| **More data** | Record real option chains every trading day and train the learning engine on months of real data instead of simulated days. |
+| **Higher win rate** | Better entry filters (volatility regime, Fed and CPI announcement days), smarter strike and expiry choice, tuned exits. A change is adopted only if it passes the statistical test on new data. |
