@@ -27,7 +27,9 @@ export function BotProvider({ children }) {
   const [toast, setToast] = useState(null);
   const [chosenAccount, setChosenAccount] = useState(readAccount);
   const [accounts, setAccounts] = useState(null);
-  const [openTradeId, setOpenTradeId] = useState(null);       // trade-details dialog
+  // trade-details dialog; a link like #history?trade=T20261216-001 opens it directly
+  const [openTradeId, setOpenTradeId] = useState(() =>
+    new URLSearchParams(window.location.hash.split("?")[1] || "").get("trade") || null);
   const [theme, setThemeState] = useState(savedTheme);
   const lastSeq = useRef(0);
   const runDir = useRef(null);

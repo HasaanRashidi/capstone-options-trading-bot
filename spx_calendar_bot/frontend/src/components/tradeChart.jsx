@@ -184,15 +184,22 @@ export function PriceChart({ series: raw, markers, height = 340, label = "SPX", 
   const { candles, size } = useMemo(() => toCandles(shown), [shown]);
   if (!n || !shown.length) return <Empty>No price data yet.</Empty>;
 
-  const x0 = shown[0].x, x1 = Math.max(shown[shown.length - 1].x, x0 + 1000);
-  const inView = markers.filter((m) => m.x >= x0 - 1000 && m.x <= x1 + 1000);
+  // time range: the data, widened to include pins just past its ends (an exit is often recorded a second or
+  // two after the last price point), plus room at both edges so a pin is never cut in half
+  const s0 = shown[0].x, s1 = Math.max(shown[shown.length - 1].x, s0 + 1000);
+  const tol = Math.max(5000, (s1 - s0) * 0.03);
+  const inView = markers.filter((m) => m.x >= s0 - tol && m.x <= s1 + tol);
+  const lo0 = Math.min(s0, ...inView.map((m) => m.x)), hi0 = Math.max(s1, ...inView.map((m) => m.x));
+  const plotW = Math.max(200, (box.current?.clientWidth || 700) - PLOT.left - PLOT.right);
+  const edge = (hi0 - lo0) * (32 / plotW);
+  const x0 = lo0 - edge, x1 = hi0 + edge;
   const ys = candles.flatMap((c) => [c.h, c.l]).concat(inView.map((m) => m.y)).filter((v) => v != null);
   const lo = Math.min(...ys), hi = Math.max(...ys);
   const pad = Math.max((hi - lo) * 0.16, hi * 0.0005, 0.05);
   const yTicks = niceTicks(lo - pad, hi + pad);
   const entries = inView.filter((m) => m.type === "entry");
   const exits = inView.filter((m) => m.type === "exit");
-  const bands = holdings(markers, x0, x1);
+  const bands = holdings(markers, lo0, hi0);
   const ref0 = base ?? series[0].y;
   const last = shown[shown.length - 1];
   const lc = candles[candles.length - 1];
@@ -258,8 +265,10 @@ export function PriceChart({ series: raw, markers, height = 340, label = "SPX", 
             {/* invisible close line keeps the axes tied to the data; the candles draw on top */}
             <Line data={candles} dataKey="c" stroke="none" dot={false} activeDot={false} isAnimationActive={false} />
             <Customized component={<Candles candles={candles} size={size} />} />
-            <ReferenceLine y={last.y} stroke={lastUp ? K.up : K.down} strokeDasharray="2 3" strokeOpacity={0.8}
-              ifOverflow="hidden" label={<PriceTag value={last.y.toFixed(2)} color={lastUp ? K.up : K.down} dark />} />
+            {/* latest-price tag; hidden when the chart ends with an exit (the trade was sold at the OUT price) */}
+            {!exits.some((m) => m.x >= last.x - 1000) &&
+              <ReferenceLine y={last.y} stroke={lastUp ? K.up : K.down} strokeDasharray="2 3" strokeOpacity={0.8}
+                ifOverflow="hidden" label={<PriceTag value={last.y.toFixed(2)} color={lastUp ? K.up : K.down} dark />} />}
             {cross && <ReferenceLine x={cross.p.x} stroke={K.cross} strokeDasharray="3 3" ifOverflow="hidden" />}
             {cross && <ReferenceLine y={cross.p.y} stroke={K.cross} strokeDasharray="3 3" ifOverflow="hidden"
               label={<PriceTag value={cross.p.y.toFixed(2)} color="#3a4560" />} />}
