@@ -157,8 +157,21 @@ const BandLabel = ({ viewBox, text, tone }) => {
  */
 const PLOT = { top: 14, right: 64, left: 8, bottom: 24 };
 
-export function PriceChart({ series, markers, height = 340, label = "SPX", onMarker, base }) {
+/** Points in time order with one point per timestamp (guards against duplicated or out-of-order rows). */
+function ordered(points) {
+  for (let i = 1; i < points.length; i++) {
+    if (points[i].x <= points[i - 1].x) {
+      const byX = new Map();
+      for (const p of points) byX.set(p.x, p);
+      return [...byX.values()].sort((a, b) => a.x - b.x);
+    }
+  }
+  return points;
+}
+
+export function PriceChart({ series: raw, markers, height = 340, label = "SPX", onMarker, base }) {
   const { showTrade } = useBot();
+  const series = useMemo(() => ordered(raw), [raw]);
   const [hover, setHover] = useState(null);       // marker card
   const [cross, setCross] = useState(null);       // crosshair {p, c, px, py}
   const [zoom, setZoom] = useState(null);         // [fromMs, toMs]
@@ -341,8 +354,10 @@ export function LiveTradeChart({ height = 340 }) {
 
   useEffect(() => {
     let alive = true;
+    let busy = false;            // one request at a time: overlapping polls appended the same rows twice
     const tick = async () => {
-      if (document.hidden) return;
+      if (document.hidden || busy) return;
+      busy = true;
       try {
         const d = await api.chart(seq.current);
         if (!alive) return;
@@ -358,12 +373,16 @@ export function LiveTradeChart({ height = 340 }) {
           return;
         }
         if (d.rows.length) {
-          seq.current = d.last_seq;
-          setRows((old) => [...old, ...d.rows].slice(-40000));
+          seq.current = Math.max(seq.current, d.last_seq);
+          setRows((old) => {                 // only rows newer than what we already hold
+            const lastSeq = old.length ? old[old.length - 1].seq : 0;
+            const add = d.rows.filter((r) => r.seq > lastSeq);
+            return add.length ? [...old, ...add].slice(-40000) : old;
+          });
         }
         setMarkers(d.markers);
         setMeta(d);
-      } catch { /* offline: the banner says so */ }
+      } catch { /* offline: the banner says so */ } finally { busy = false; }
     };
     tick();
     const id = setInterval(tick, 1000);
