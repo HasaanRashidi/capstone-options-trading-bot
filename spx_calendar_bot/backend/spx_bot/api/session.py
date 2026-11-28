@@ -29,6 +29,13 @@ from spx_bot.persistence import AccountStore, get_database
 
 DATA_DIR = PROJECT_ROOT / "data"
 
+# One-click demo for short presentations: a fixed simulated day (same prices every time) on its own paper
+# account, reset to the default balance before each run so the bot starts from the default policy and
+# makes the same trades every time. Checked offline: first trade a few simulated minutes after the open.
+DEMO_DAY = {"scenario": "pinned", "date": "2026-12-17"}
+DEMO_ACCOUNT = "paper-demo"
+DEMO_SPEED = 60.0
+
 
 @dataclass
 class SessionOptions:
@@ -42,6 +49,7 @@ class SessionOptions:
     csv_file: Optional[str] = None
     strategy: Dict = field(default_factory=dict)   # optional parameter overrides
     account: Optional[str] = None  # persistent paper account (default: live account for real data, sim account otherwise)
+    demo: bool = False             # one-click demo: a fixed simulated day that trades early (see DEMO_DAY)
 
     @classmethod
     def from_dict(cls, d: Dict) -> "SessionOptions":
@@ -80,6 +88,11 @@ class SessionManager:
             if self.running:
                 raise ValueError("a session is already running - stop it first")
             o = SessionOptions.from_dict(raw)
+            if o.demo:
+                o.source, o.scenario, o.date, o.days = "sim", DEMO_DAY["scenario"], DEMO_DAY["date"], 1
+                o.speed = float(o.speed or DEMO_SPEED) if (o.speed or 0) > 0 else DEMO_SPEED
+                o.mode, o.strategy = "both", {}
+                o.account = self._fresh_demo_account()
             if o.source not in ("sim", "yahoo", "cboe", "csv"):
                 raise ValueError("source must be sim | yahoo | cboe | csv")
             run = {"ai_engine": o.ai, "num_days": 1, "monitor_log_every_s": 1800}
@@ -104,7 +117,8 @@ class SessionManager:
                     else SimClock(session_open(cfg.run.start))
                 self.clock = clock if isinstance(clock, PacedSimClock) else None
                 name = SCENARIO_INFO.get(o.scenario, {}).get("label", o.scenario)
-                self.label = f"Simulated · {name} · {start}" + (f" + {days - 1} day(s)" if days > 1 else "")
+                self.label = (f"Demo · {name} · {start}" if o.demo else f"Simulated · {name} · {start}") \
+                    + (f" + {days - 1} day(s)" if days > 1 else "")
             elif o.source == "csv":
                 path = self._csv_path(o.csv_file)
                 with open(path, newline="", encoding="utf-8") as fh:
@@ -146,6 +160,22 @@ class SessionManager:
             self.thread.start()
             return self.info()
 
+    @staticmethod
+    def _fresh_demo_account() -> str:
+        """Reset the demo account to the default balance (archives the old one; history is kept). If it still
+        holds an open position (a demo stopped mid-trade), the reset is refused, so use the next demo account."""
+        from spx_bot.persistence.store import AccountResetRefused, reset_account
+        cfg = load_config()
+        db = get_database(cfg.account.database_url)
+        for i in range(1, 21):
+            name = DEMO_ACCOUNT if i == 1 else f"{DEMO_ACCOUNT}-{i}"
+            try:
+                reset_account(db, name, cfg.account.initial_balance, f"RESET {name}")
+                return name
+            except AccountResetRefused:
+                continue
+        raise ValueError("every demo account has an open position - close them on the Account page first")
+
     def _run(self, engine: TradingEngine, cfg) -> None:
         try:
             self.summary = run_built_engine(engine, cfg)
@@ -158,6 +188,8 @@ class SessionManager:
 
     def _learn_after(self, engine: TradingEngine, cfg) -> None:
         """After a session: run a learning cycle on the account's data (changes apply from the NEXT session)."""
+        if self.options is not None and self.options.demo:
+            return                   # the demo account stays on the default policy so every demo run is identical
         if engine.store is None or not (cfg.learning or {}).get("enabled", True)                 or not (cfg.learning or {}).get("auto_run_after_session", True):
             return
         try:

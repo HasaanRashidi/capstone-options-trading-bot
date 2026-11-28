@@ -198,7 +198,10 @@ export function PriceChart({ series: raw, markers, height = 340, label = "SPX", 
   const lc = candles[candles.length - 1];
   const lastUp = lc ? lc.c >= lc.o : true;
   const enter = (p) => { setCross(null); setHover(p && p.payload ? { m: p.payload.m, x: p.cx, y: p.cy } : null); };
-  const click = (p) => (onMarker || showTrade)(p?.payload?.m?.position_id);
+  const click = (p) => {
+    if (document.fullscreenElement) document.exitFullscreen?.();    // the trade window opens outside full screen
+    (onMarker || showTrade)(p?.payload?.m?.position_id);
+  };
 
   // mouse pixel -> time on the x axis -> nearest tick (binary search, full resolution) + its candle
   const msAt = (e) => {
@@ -400,14 +403,9 @@ export function LiveTradeChart({ height = 340 }) {
     const start = end - Number(win) * 60 * 1000;
     return rows.filter((r) => toMs(r.ts) >= start);
   }, [rows, win]);
+  // all markers are passed on: the chart draws only the pins inside the window, but a trade that started
+  // before the window still needs its entry time for the shaded holding period and its duration
   const built = buildSeries(visible, markers, view);
-  if (view !== "spx" && built.series.length) {
-    const lo = built.series[0].x, hi = built.series[built.series.length - 1].x;
-    built.markers = built.markers.filter((m) => m.x >= lo - 1000 && m.x <= hi + 1000);
-  } else if (built.series.length) {
-    const lo = built.series[0].x;
-    built.markers = built.markers.filter((m) => m.x >= lo - 1000);
-  }
   const last = rows[rows.length - 1];
 
   if (!session?.has_session && !rows.length) return <Empty>Start the bot in Settings to see the live chart.</Empty>;

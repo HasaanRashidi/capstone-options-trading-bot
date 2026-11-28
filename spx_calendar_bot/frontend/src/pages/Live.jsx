@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import usePoll from "../hooks/usePoll";
 import { api } from "../api/client";
 import { botStatus, useBot } from "../context/BotContext";
@@ -12,15 +13,31 @@ export default function Live() {
   const { status } = useBot();
   const { data: a } = useAccountData();
   const positions = useOpenPositions(a);
+  // Full screen: the whole live view (chart + bot, account, positions) fills the screen; Esc leaves it
+  const wrap = useRef(null);
+  const [full, setFull] = useState(false);
+  const [winH, setWinH] = useState(window.innerHeight);
+  useEffect(() => {
+    const sync = () => { setFull(document.fullscreenElement === wrap.current); setWinH(window.innerHeight); };
+    document.addEventListener("fullscreenchange", sync);
+    window.addEventListener("resize", sync);
+    return () => { document.removeEventListener("fullscreenchange", sync); window.removeEventListener("resize", sync); };
+  }, []);
+  const toggleFull = () => {
+    if (document.fullscreenElement) document.exitFullscreen?.();
+    else wrap.current?.requestFullscreen?.().catch(() => {});
+  };
   const { data: tr } = usePoll(() => (a?.exists ? api.trades({ account_id: a.account_id, status: "CLOSED", limit: 8 })
     : Promise.resolve(null)), 5000, [a?.account_id, a?.exists]);
   return (
     <div className="stack">
       <Alerts />
-      <div className="live-layout">
+      <div className={`live-layout ${full ? "is-full" : ""}`} ref={wrap}>
         <div className="stack">
-          <Card title="SPX" action={<div className="row"><SourceTag source={status?.data_source} /><PlaybackBar /></div>}>
-            <LiveTradeChart height={520} />
+          <Card title="SPX" action={<div className="row"><SourceTag source={status?.data_source} /><PlaybackBar />
+            <button className="btn sm" onClick={toggleFull} title={full ? "Exit full screen (Esc)" : "Show the live trading view full screen"}>
+              {full ? "✕ Exit full screen" : "⛶ Full screen"}</button></div>}>
+            <LiveTradeChart height={full ? Math.max(420, winH - 230) : 520} />
           </Card>
           <Card title="Recent trades" action={<a className="link small" href="#history">All sessions →</a>}>
             <TradesTable trades={tr?.trades} />

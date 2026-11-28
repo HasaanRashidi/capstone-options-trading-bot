@@ -22,7 +22,7 @@ export function PlaybackBar() {
       {pb.paused
         ? <button className="btn primary sm" onClick={() => playback("resume")}>▶ Resume</button>
         : <button className="btn sm" onClick={() => playback("pause")}>❚❚ Pause</button>}
-      <Segmented options={pb.speeds.filter((s) => s <= 60).map((s) => ({ id: String(s), label: `${s}×` }))}
+      <Segmented options={pb.speeds.filter((s) => s <= 120).map((s) => ({ id: String(s), label: `${s}×` }))}
         value={String(pb.speed)} onChange={(v) => playback("speed", Number(v))} />
     </div>
   );
@@ -47,6 +47,11 @@ export function StartForm({ compact = false }) {
     // decisions come from the validated learning engine; the unvalidated placeholder tuner stays off
     await start(mode === "live" ? { source: "yahoo", mode: "both", ai: "none" }
       : { source: "sim", scenario: market, speed: Number(speed), days: Number(days), mode: "both", ai: "none" });
+    setBusy(false);
+  };
+  const demo = async () => {
+    setBusy(true);
+    await start({ source: "sim", demo: true, speed: 60, ai: "none" });
     setBusy(false);
   };
   return (
@@ -85,6 +90,13 @@ export function StartForm({ compact = false }) {
         </div>
       )}
       <button className={`btn primary ${compact ? "block" : ""}`} disabled={busy} onClick={go}>{busy ? "Starting…" : "Start bot"}</button>
+      <div className="demo-start">
+        <button className={`btn ${compact ? "block" : ""}`} disabled={busy} onClick={demo}>▶ Demo day (60×)</button>
+        <span className="muted small">
+          For short presentations: a fixed simulated day on a separate demo account (reset to $10,000 each time).
+          First trade after about 30 seconds; two trades open and close in about 3½ minutes. Same result every run.
+        </span>
+      </div>
     </div>
   );
 }
