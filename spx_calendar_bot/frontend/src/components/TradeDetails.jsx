@@ -50,7 +50,7 @@ export default function TradeDetails() {
             {t.exit_detail && <p className="reason"><b>Why it closed:</b> {t.exit_detail}</p>}
             {series.length > 1 ? (
               <>
-                <div className="muted small" style={{ margin: "10px 0 4px" }}>Spread value during the trade (+ entry, × exit)</div>
+                <div className="muted small" style={{ margin: "10px 0 4px" }}>Spread value during the trade (IN = entry, OUT = exit)</div>
                 <PriceChart series={series} markers={markers} height={220} label="value" onMarker={() => {}} />
               </>
             ) : <p className="muted small">The chart appears once price history has been saved (every few seconds).</p>}

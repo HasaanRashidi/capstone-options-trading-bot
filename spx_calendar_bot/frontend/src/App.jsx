@@ -10,7 +10,7 @@ import Settings from "./pages/Settings";
 const COMPONENTS = { live: Live, trading: Trading, history: History, account: Account, performance: Performance, settings: Settings };
 
 function currentPage() {
-  const id = window.location.hash.replace("#", "");
+  const id = window.location.hash.replace("#", "").split("?")[0];     // "#history?session=12" -> "history"
   return COMPONENTS[id] ? id : "live";
 }
 

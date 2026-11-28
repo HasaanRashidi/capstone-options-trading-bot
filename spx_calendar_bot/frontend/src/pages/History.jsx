@@ -42,7 +42,8 @@ export default function History() {
   const { accounts } = useBot();
   const [filter, setFilter] = useState("all");
   const { data: list } = usePoll(() => api.sessions({ account: filter }), 15000, [filter]);
-  const [id, setId] = useState(null);
+  // a link like #history?session=12 opens that session directly
+  const [id, setId] = useState(() => Number(new URLSearchParams(window.location.hash.split("?")[1] || "").get("session")) || null);
   const filters = [{ id: "all", label: "All" }, { id: accounts?.sim_account || "paper-sim", label: "Simulation" },
     { id: accounts?.live_account || "paper-live", label: "Live" }];
   const sessions = (list?.sessions || []).filter((s) => s.ticks > 0 || s.trades > 0);

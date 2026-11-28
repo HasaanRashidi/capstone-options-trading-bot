@@ -287,3 +287,21 @@ input[type="range"] { accent-color: var(--accent); width: 100%; }
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35); padding: 7px 10px; font-size: 12.5px; pointer-events: none; display: grid; gap: 1px;
   font-variant-numeric: tabular-nums; }
 .point-tip b { font-size: 14px; }
+
+/* candlestick chart: dark trading-terminal panel in both themes */
+.candle-panel { background: radial-gradient(120% 90% at 70% 0%, #17264a 0%, #0d1730 45%, #0a1124 100%);
+  border-radius: 12px; border: 1px solid rgba(120,150,220,0.14); overflow: hidden; }
+.candle-panel .recharts-cartesian-grid line { shape-rendering: crispEdges; }
+.candle-legend { margin-top: 8px; }
+.candle-legend i, .candle-legend b { margin-right: 6px; vertical-align: middle; }
+.lg-candle { display: inline-block; width: 7px; height: 14px; border-radius: 1px; position: relative; border: 0 !important; }
+.lg-candle.up { background: #22d17a; } .lg-candle.down { background: #ff4d5e; }
+.lg-pin { display: inline-block; font-size: 10.5px; font-weight: 800; padding: 2px 8px; border-radius: 10px; letter-spacing: .5px; }
+.lg-pin.in { background: #3d8bff; color: #fff; } .lg-pin.out { background: #ffb020; color: #0b1222; }
+.lg-band { display: inline-block; width: 22px; height: 12px; border-radius: 3px; background: rgba(61,139,255,0.22);
+  border: 1px dashed rgba(61,139,255,0.7) !important; }
+.pin-in { color: #3d8bff; } .pin-out { color: #e09400; }
+.point-tip .ohlc { margin-top: 4px; font-size: 11.5px; opacity: .75; }
+.point-tip { width: 200px; }
+.chart-legend i.lg-candle { width: 7px; height: 14px; border-radius: 1px; border: 0; margin-right: 6px; }
+.chart-legend i.lg-band { width: 22px; height: 12px; border-radius: 3px; border: 1px dashed rgba(61,139,255,0.7); margin-right: 6px; }
