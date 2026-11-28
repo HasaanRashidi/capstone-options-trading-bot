@@ -84,7 +84,7 @@ def main() -> None:
     else:
         setup_console_logging(a.verbose)
 
-    banner("SPX CALENDAR SPREAD BOT -- Part 4: Trading & Execution Module  (PAPER TRADING ONLY)\n"
+    banner("SPX CALENDAR SPREAD BOT -- complete system  (PAPER TRADING ONLY)\n"
            f"DATA SOURCE: SIMULATED (scenario '{a.scenario}', seed {a.seed}) -- synthetic prices, not real market data\n"
            f"BROKER: local paper-trading simulator (no real orders)   |   trading day {a.date}")
     p = cfg.strategy

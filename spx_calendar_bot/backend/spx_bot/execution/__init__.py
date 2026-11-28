@@ -1,4 +1,4 @@
-"""Trading & Execution Module (Part 4).
+"""Trading & Execution Module.
 
 Import the engine explicitly:  from spx_bot.execution.engine import TradingEngine
 (kept out of this __init__ to avoid a circular import with spx_bot.performance.recording).

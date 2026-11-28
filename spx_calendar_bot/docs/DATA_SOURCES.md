@@ -2,7 +2,7 @@
 
 ## Requirements
 
-The team needs SPX/SPXW option chains with strikes, expirations, bid/ask and ideally IV and delta. The source should be free and not need a paid subscription, and it must be replaceable by IBKR without rewriting Part 4.
+The team needs SPX/SPXW option chains with strikes, expirations, bid/ask and ideally IV and delta. The source should be free and not need a paid subscription, and it must be replaceable by IBKR without rewriting the bot.
 
 ## Current source: Yahoo Finance (`yfinance`), chosen 2026-11-19
 

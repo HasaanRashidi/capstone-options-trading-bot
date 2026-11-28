@@ -1,6 +1,6 @@
-# Architecture — Trading & Execution Module (Part 4)
+# Architecture — SPX Calendar Bot (complete system)
 
-## 1. Where Part 4 sits
+## 1. Overview
 
 PR2 selected **Concept 2: a modular object-oriented architecture**. It also recommended borrowing **Concept 5's finite-state machine** for order management and fault handling. This code follows both.
 
