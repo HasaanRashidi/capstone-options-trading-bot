@@ -361,6 +361,9 @@ export function LiveTradeChart({ height = 340 }) {
   const [meta, setMeta] = useState(null);
   const [view, setView] = useState("spx");
   const [win, setWin] = useState("60");
+  // the one-minute demo plays a whole day: show the whole day so every trade stays on screen
+  const isDemo = !!session?.options?.demo;
+  useEffect(() => { if (isDemo) setWin("day"); }, [isDemo, session?.started_at]);
   const seq = useRef(0);
   const runDir = useRef(null);
 

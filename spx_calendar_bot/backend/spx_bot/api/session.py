@@ -31,10 +31,12 @@ DATA_DIR = PROJECT_ROOT / "data"
 
 # One-click demo for short presentations: a fixed simulated day (same prices every time) on its own paper
 # account, reset to the default balance before each run so the bot starts from the default policy and
-# makes the same trades every time. Checked offline: first trade a few simulated minutes after the open.
-DEMO_DAY = {"scenario": "pinned", "date": "2026-12-17"}
+# makes the same trades every time. It plays the whole day in under a minute: 450x, with the bot deciding
+# every 10 simulated seconds (a 1-second loop cannot keep up at that speed).
+DEMO_DAY = {"scenario": "calm", "date": "2026-12-16"}
 DEMO_ACCOUNT = "paper-demo"
-DEMO_SPEED = 60.0
+DEMO_SPEED = 450.0
+DEMO_LOOP_S = 10
 
 
 @dataclass
@@ -90,7 +92,7 @@ class SessionManager:
             o = SessionOptions.from_dict(raw)
             if o.demo:
                 o.source, o.scenario, o.date, o.days = "sim", DEMO_DAY["scenario"], DEMO_DAY["date"], 1
-                o.speed = float(o.speed or DEMO_SPEED) if (o.speed or 0) > 0 else DEMO_SPEED
+                o.speed = DEMO_SPEED
                 o.mode, o.strategy = "both", {}
                 o.account = self._fresh_demo_account()
             if o.source not in ("sim", "yahoo", "cboe", "csv"):
@@ -110,7 +112,7 @@ class SessionManager:
                 # paced playback: the bot loop runs every simulated SECOND on a genuinely simulated
                 # 1-second price path (Brownian bridge); as-fast-as-possible runs keep 10 s loops
                 run.update(data_source="simulated", scenario=o.scenario, start_date=start, num_days=days,
-                           loop_interval_s=1 if o.speed > 0 else 10)
+                           loop_interval_s=DEMO_LOOP_S if o.demo else (1 if o.speed > 0 else 10))
                 cfg = load_config(overrides={"run": run, "strategy": strat,
                                              "sim": {"intraminute": "bridge" if o.speed > 0 else "linear"}})
                 clock = PacedSimClock(session_open(cfg.run.start), o.speed) if o.speed > 0 \
@@ -212,7 +214,7 @@ class SessionManager:
         return self.engine.controls.send(cmd)
 
     # ------------------------------------------------------------------ simulation playback
-    SPEEDS = (1, 5, 10, 30, 60, 120)
+    SPEEDS = (1, 5, 10, 30, 60, 120, 450)
 
     def playback(self, cmd: Dict) -> Dict:
         """Pause / resume / change the speed of a simulated or replayed session's clock."""
