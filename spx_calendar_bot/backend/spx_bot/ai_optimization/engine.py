@@ -82,7 +82,7 @@ class AIEngine(ABC):
 # --------------------------------------------------------------------------
 def build_market_context(snap: ChainSnapshot, now: datetime, front, back,
                          session_open_spot: Optional[float], spot_history: List[float],
-                         loop_interval_s: float) -> MarketContext:
+                         loop_interval_s: float, minute_prices: Optional[List[float]] = None) -> MarketContext:
     spot = snap.underlying_price
 
     def atm_iv(expiry):
@@ -98,7 +98,12 @@ def build_market_context(snap: ChainSnapshot, now: datetime, front, back,
     T = year_fraction(now, front)
     exp_move = spot * f_iv * math.sqrt(T) if (f_iv and T > 0) else None
     rv = None
-    if len(spot_history) >= 20:
+    if minute_prices is not None:
+        # since the open, from 1-minute returns: robust to the polling rate (the old 10-second estimate read
+        # ~2.4x too low on prices interpolated inside the minute) and covers the whole session
+        from spx_bot.quant.features import realized_vol_minutes
+        rv = realized_vol_minutes(minute_prices)
+    elif len(spot_history) >= 20:
         rets = [math.log(b / a) for a, b in zip(spot_history[:-1], spot_history[1:]) if a > 0 and b > 0]
         if len(rets) >= 10:
             mu = sum(rets) / len(rets)

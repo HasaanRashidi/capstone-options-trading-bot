@@ -94,7 +94,7 @@ export function StartForm({ compact = false }) {
         <button className={`btn ${compact ? "block" : ""}`} disabled={busy} onClick={demo}>▶ Demo day (full day in ~1 min)</button>
         <span className="muted small">
           For short presentations: a fixed simulated day on a separate demo account (reset to $10,000 each time),
-          played at 450× so the whole trading day finishes in about a minute with three trades. Same result every run.
+          played at 450× so the whole trading day finishes in about a minute with two trades. Same result every run.
         </span>
       </div>
     </div>

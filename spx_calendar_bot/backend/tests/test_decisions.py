@@ -194,19 +194,20 @@ class EngineAutonomyTests(unittest.TestCase):
         db = Database("sqlite:///" + os.path.join(self.tmp.name, "a.db").replace("\\", "/"))
         self.dbs.append(db)
         store = AccountStore(db, "auto", 10_000)
-        cfg = self.cfg("trend_down")
+        # a quiet market: since the volatility-forecast fix (docs/DECISION_QUALITY_STUDY.md) the engine declines
+        # trending and busy days whose expected value is negative, so the trade/recording checks use a calm day
+        cfg = self.cfg("calm")
         eng = build_engine(cfg, "auto", store=store)
         s = run_built_engine(eng, cfg)
-        self.assertTrue(s["trades"], "the demo scenario should produce at least one trade")
-        sides = {t["side"] for t in s["trades"]}
-        self.assertEqual(sides, {"put"})                                          # falling SPX -> put calendars
+        self.assertTrue(s["trades"], "the calm scenario should produce at least one trade")
+        self.assertTrue({t["side"] for t in s["trades"]} <= {"call", "put"})
         with db.read() as sess:
             rows = sess.execute(select(PositionRecord)).scalars().all()
             self.assertTrue(all(r.decision_mode == "ai" and r.entry_reason and r.exit_detail for r in rows))
             self.assertTrue(all(r.quantity == 1 for r in rows))                   # 5 % of $10,000 -> 1 contract
             kinds = {(d.kind, d.action) for d in sess.execute(select(TradeDecisionRecord)).scalars()}
         self.assertIn(("ENTRY", "NO_TRADE"), kinds)
-        self.assertIn(("ENTRY", "PUT"), kinds)
+        self.assertTrue(("ENTRY", "PUT") in kinds or ("ENTRY", "CALL") in kinds)
         self.assertTrue(any(k == "EXIT" for k, _ in kinds))
         st = eng.status_dict()
         self.assertIn(st["bot_activity"]["status"], ("STOPPED", "WAITING"))

@@ -30,3 +30,4 @@ Thumbs.db
 # not uploaded to this repo: the README and the docs folder stay in the local project only
 /README.md
 /docs/
+backend/data/research/

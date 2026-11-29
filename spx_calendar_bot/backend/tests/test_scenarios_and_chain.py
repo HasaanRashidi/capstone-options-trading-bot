@@ -21,9 +21,14 @@ class ScenarioAdaptationTests(unittest.TestCase):
     def setUpClass(cls):
         cls.res = {s: run_scenario(s, seed=42) for s in ("calm", "volatile", "trend_down")}
 
-    def test_trades_in_quiet_busy_and_trending_markets(self):
+    def test_trades_when_the_edge_is_there_and_explains_every_no_trade(self):
+        # quiet market: trades. Busy / trending markets: trades only if the model EV after costs is positive;
+        # otherwise it must decline with a recorded reason (no forced trades).
+        self.assertTrue(self.res["calm"]["trades"], f"calm: no trades ({self.res['calm']['top_reason']})")
         for name, r in self.res.items():
-            self.assertTrue(r["trades"], f"{name}: no trades ({r['top_reason']})")
+            if not r["trades"]:
+                self.assertTrue(r["top_reason"] and r["top_reason"][0][0], f"{name}: no trade and no reason")
+                self.assertEqual(r["no_trade"], r["decisions"], name)
 
     def test_every_trade_respects_the_safety_limits(self):
         for name, r in self.res.items():

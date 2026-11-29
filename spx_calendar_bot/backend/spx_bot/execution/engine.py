@@ -25,7 +25,7 @@ from spx_bot.ai_optimization.decisions import (EntryContext, PositionContext, Si
                                                TradeDecisionEngine)
 from spx_bot.ai_optimization.engine import AIEngine, NoAIEngine, build_market_context
 from spx_bot.quant.analysis import analyze_trade
-from spx_bot.quant.features import entry_features, vol_ratio_estimate
+from spx_bot.quant.features import entry_features, model_vol_ratio, vol_ratio_estimate
 from spx_bot.quant.greeks import calendar_greeks
 from spx_bot.quant.learning import LearningSettings
 from spx_bot.ai_optimization.offline import ParameterProvider
@@ -92,6 +92,8 @@ class TradingEngine:
         self.params_version = 0
         self._ai_due = False
         self._spot_hist: List[float] = []
+        self._spot_min: List[float] = []         # SPX once per minute since the open (realized volatility)
+        self._spot_min_last: Optional[int] = None
         self._equity_hist: List[float] = []
         self._last_snap: Optional[ChainSnapshot] = None
         self.last_checks: Dict[str, Dict] = {}
@@ -305,6 +307,7 @@ class TradingEngine:
         self.param_guard.new_session()
         self.operator_locked = {}
         self._ai_due, self._spot_hist = True, []
+        self._spot_min, self._spot_min_last = [], None
         self._write_session_params()
         open_dt, close_dt = session_open(day), session_close(day)
         if self.clock.is_simulated:
@@ -357,6 +360,10 @@ class TradingEngine:
             self._last_snap = snap
             self._persist("market data", "market_snapshot", snap)
             self._spot_hist.append(snap.underlying_price)
+            m = int((self.clock.now() - session_open(day)).total_seconds() // 60)
+            if m >= 0 and m != self._spot_min_last:
+                self._spot_min.append(snap.underlying_price)
+                self._spot_min_last = m
             self._track_opportunities(snap)
             if self.strategy.session_open_spot is None:
                 self.strategy.session_open_spot = snap.underlying_price
@@ -914,7 +921,8 @@ class TradingEngine:
         self._ai_due = False
         front, back = self.strategy.expiries_for(day)
         ctx = build_market_context(snap, self.clock.now(), front, back, self.strategy.session_open_spot,
-                                   self._spot_hist[-200:], self.cfg.run.loop_interval_s)
+                                   self._spot_hist[-200:], self.cfg.run.loop_interval_s,
+                                   minute_prices=self._spot_min)
         try:
             sug = self.ai.suggest(ctx, self.params, list(self.rec.trade_rows[-5:]))
         except Exception as exc:  # noqa: BLE001 - an AI failure must never stop trading safely
@@ -1062,7 +1070,8 @@ class TradingEngine:
             if not c.tradable or c.evaluate is None or d.quote is None:
                 continue
             std = c.evaluate(1.0, (0.25,), (0.30,))
-            vr = vol_ratio_estimate(ctx.realized_vol, ctx.implied_vol, ctx.minutes_since_open)
+            vr = model_vol_ratio(ctx.realized_vol, c.front_iv) or vol_ratio_estimate(
+                ctx.realized_vol, ctx.implied_vol, ctx.minutes_since_open)
             adj = c.evaluate(vr, (0.25,), (0.30,)) if (std is not None and vr != 1.0) else std
             f = entry_features(side=side, now=now, spot=ctx.spot, strike=c.strike, front_expiry=c.front_expiry,
                                back_expiry=c.back_expiry, front_iv=c.front_iv, back_iv=c.back_iv, debit=c.debit,
@@ -1166,11 +1175,12 @@ class TradingEngine:
         p, now = self.params, self.clock.now()
         front, back = self.strategy.expiries_for(day)
         mc = build_market_context(snap, now, front, back, self.strategy.session_open_spot,
-                                  self._spot_hist[-200:], self.cfg.run.loop_interval_s)
+                                  self._spot_hist[-200:], self.cfg.run.loop_interval_s,
+                                   minute_prices=self._spot_min)
         vr = vol_ratio_estimate(mc.realized_vol, mc.front_atm_iv, (now - session_open(day)).total_seconds() / 60)
         decs, cands = {}, {}
         for side in (Right.CALL, Right.PUT):
-            d = self._best_strike(side, snap, now, vr)
+            d = self._best_strike(side, snap, now, vr, mc.realized_vol)
             decs[side.label] = d
             f = d.features or {}
             cands[side.label] = SideCandidate(
@@ -1205,7 +1215,8 @@ class TradingEngine:
 
     STRIKE_OFFSETS = (5.0, 15.0, 25.0, 35.0)
 
-    def _best_strike(self, side: Right, snap: ChainSnapshot, now: datetime, vol_ratio: float):
+    def _best_strike(self, side: Right, snap: ChainSnapshot, now: datetime, vol_ratio: float,
+                     realized_vol: Optional[float] = None):
         """Strike AND expiry selection by expected value: try several distances from SPX and a 1- or 2-day
         long leg, and keep the tradable calendar with the highest model expected value per $ at risk
         (after bid/ask and fees). A fixed choice is wrong on quiet days (far strikes are worth almost
@@ -1225,7 +1236,8 @@ class TradingEngine:
             if not d.enter or d.quote is None:
                 continue
             oracle = self.strategy.model_oracle(d, now)
-            res = oracle(vol_ratio, (0.25,), (0.30,)) if oracle else None
+            vr_c = model_vol_ratio(realized_vol, (d.features or {}).get("front_iv")) or vol_ratio
+            res = oracle(vr_c, (0.25,), (0.30,)) if oracle else None
             if res is None:
                 continue
             score = res.ev_usd / max(d.quote.mid * SPX_MULTIPLIER, 1.0)

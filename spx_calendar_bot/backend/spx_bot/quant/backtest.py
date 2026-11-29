@@ -38,6 +38,7 @@ class Policy:
     max_trades: int = 3
     cooldown_min: float = 15.0
     min_minutes_left: float = 90.0
+    min_minutes_since_open: float = 90.0   # first entry only after this much realized data (quant_minwait.py)
     max_rv_iv: float = 1.25
 
     def key(self) -> str:
@@ -96,11 +97,15 @@ def as_regime(p) -> "RegimePolicy":
     return p if isinstance(p, RegimePolicy) else RegimePolicy(p, p)
 
 
-# Default (version 0): normal rules in calm markets; in active markets the bot still trades, but only
-# with a positive volatility-adjusted EV and with tighter exits (it no longer simply sits out).
+# Default (version 0): +25 % / -30 % with trailing stop, trade only when the model EV after costs >= 0 with
+# the realized-volatility forecast. No separate realized/implied cutoff: the forecast EV already accounts for
+# how much SPX is moving. Chosen in the decision-quality study (scripts/quant_study.py): the previous
+# default (regime-specific exits, realized/implied cutoffs 1.25 / 2.5, clipped vol forecast) lost far more on
+# unseen simulated days; extra gates (variance-risk-premium threshold, theta/gamma strike choice) added
+# nothing measurable on unseen days, so they are not used.
 DEFAULT_REGIME_POLICY = RegimePolicy(
-    calm=Policy(),
-    active=Policy(take_profit=0.20, stop_loss=0.25, trailing=True, min_ev_ratio=0.0, max_rv_iv=2.5))
+    calm=Policy(max_rv_iv=99.0),
+    active=Policy(max_rv_iv=99.0))
 
 BASELINE = Policy(take_profit=0.25, stop_loss=0.30, trailing=False, min_ev_ratio=None, ml_threshold=None,
                   max_trades=1)       # the original fixed rules: first tradable calendar, +25 % / -30 %
@@ -153,7 +158,8 @@ def simulate_day(opps: List[Dict], policy, ml_predict: Optional[Callable] = None
         for o in by_time[ts]:
             f = o["features"]
             pol = regime.for_features(f) if regime else policy
-            if f.get("minutes_to_exit", 0) < pol.min_minutes_left or f.get("rv_iv", 1.0) > pol.max_rv_iv:
+            if (f.get("minutes_to_exit", 0) < pol.min_minutes_left or f.get("rv_iv", 1.0) > pol.max_rv_iv
+                    or f.get("minutes_since_open", 999) < pol.min_minutes_since_open):
                 continue
             ev = f.get("model_ev_rv_ratio")
             if pol.min_ev_ratio is not None and (ev is None or ev < pol.min_ev_ratio):

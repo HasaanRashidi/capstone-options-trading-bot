@@ -7,7 +7,9 @@ was tested out-of-sample is what runs:
   entry   both sides' calendars are described by the same features as the learning dataset
           (spx_bot/quant/features.py: moneyness and trend in expected moves, realized/implied vol,
           term structure, costs, calendar Greeks per $, Monte Carlo expected value after costs)
-          -> skip if < 90 min left or realized vol > 1.25 x implied
+          -> skip if < 90 min left, or < 90 min since the open (not enough realized data yet)
+          -> volatility forecast: today's realized volatility since the open (1-minute returns), converted
+             to the model's calendar-time units (spx_bot/quant/features.py, chosen in scripts/quant_study.py)
           -> skip a side if its model EV per $ at risk < the policy's minimum
           -> skip a side if the ML win probability < the policy's threshold (only when a validated
              ML model is part of the active policy)
@@ -25,7 +27,7 @@ from __future__ import annotations
 from typing import Dict, Optional
 
 from spx_bot.quant.backtest import Policy, RegimePolicy, regime_of
-from spx_bot.quant.features import entry_features, vol_ratio_estimate
+from spx_bot.quant.features import entry_features, model_vol_ratio, vol_ratio_estimate
 from spx_bot.quant.learning import DEFAULT_POLICY
 from spx_bot.quant.ml import WinModel
 from spx_bot.quant.stats import kelly_contracts
@@ -76,6 +78,10 @@ class QuantDecisionEngine(TradeDecisionEngine):
         if ctx.minutes_to_exit < P.min_minutes_left:
             return no("TOO_LATE", f"only {ctx.minutes_to_exit:.0f} min left before the forced exit (policy needs "
                                   f"{P.min_minutes_left:.0f}): not enough time for the sold option to decay")
+        if ctx.minutes_since_open < P.min_minutes_since_open:
+            return no("TOO_EARLY", f"only {ctx.minutes_since_open:.0f} min since the open (policy waits "
+                                  f"{P.min_minutes_since_open:.0f}): the realized-volatility forecast needs more data "
+                                  f"before the model's expected value can be trusted")
         if ctx.minutes_since_open >= 30 and iv and rv and rv > P.max_rv_iv * iv:
             return no("HIGH_REALIZED_VOL", f"realized volatility {rv:.0%} > {P.max_rv_iv} x implied {iv:.0%}: "
                                            f"SPX is moving far more than options price in - even the active-market "
@@ -86,8 +92,9 @@ class QuantDecisionEngine(TradeDecisionEngine):
             if not c.tradable or c.evaluate is None:
                 scores[side] = {"tradable": False, "why": "; ".join(c.blockers) or "no suitable contract"}
                 continue
+            vr_c = model_vol_ratio(rv, c.front_iv) or vr     # this candidate's units-consistent multiplier
             std = c.evaluate(1.0, (STD_TP,), (STD_SL,))
-            adj = c.evaluate(vr, (STD_TP,), (STD_SL,)) if (std is not None and vr != 1.0) else std
+            adj = c.evaluate(vr_c, (STD_TP,), (STD_SL,)) if (std is not None and vr_c != 1.0) else std
             if std is None or adj is None:
                 scores[side] = {"tradable": False, "why": "model could not price this calendar"}
                 continue
@@ -112,12 +119,12 @@ class QuantDecisionEngine(TradeDecisionEngine):
             s["passes_policy"], s["why"] = ok, why
             scores[side] = s
             if ok and (best is None or f["model_ev_rv_ratio"] > best[2]["model_ev_rv_ratio"]):
-                best = (side, c, f, adj, p_ml)
+                best = (side, c, f, adj, p_ml, vr_c)
         if best is None:
             detail = "; ".join(f"{k}: {v.get('why')}" for k, v in scores.items())
             return no("POLICY_FILTER", f"no calendar passes the {self.version} policy ({detail})", scores=scores)
 
-        side, c, f, std, p_ml = best
+        side, c, f, std, p_ml, vr = best
         res = c.evaluate(vr, (P.take_profit,), (min(P.stop_loss, float(ctx.limits.get("hard_stop_pct", 0.5))),)) or std
         p_win = p_ml if p_ml is not None else res.pop
         W, L = res.avg_win_usd, -res.avg_loss_usd
